@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { AlertTriangle, Boxes, CheckCircle2, IndianRupee, Minus, PackageX, Plus, Search, X } from "lucide-react";
 import DataTable from "../components/DataTable";
 import StatCard from "../components/StatCard";
+import { useAuth } from "../hooks/useAuth";
 import { getProducts, updateStock } from "../services/productService";
 import { formatNumber, formatPrice, getErrorMessage } from "../utils/format";
 
@@ -111,6 +112,8 @@ function StockEditor({ product, onSaved, onError }) {
 }
 
 export default function Inventory() {
+  const { can } = useAuth();
+  const canWrite = can("products:write");
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -180,9 +183,13 @@ export default function Inventory() {
             </div>
           )}
           <div>
-            <Link to={`/products/${p.id}/edit`} className="font-medium text-gray-900 hover:text-brand-600">
-              {p.name}
-            </Link>
+            {canWrite ? (
+              <Link to={`/products/${p.id}/edit`} className="font-medium text-gray-900 hover:text-brand-600">
+                {p.name}
+              </Link>
+            ) : (
+              <p className="font-medium text-gray-900">{p.name}</p>
+            )}
             <p className="text-xs text-gray-400">
               {p.sku && `SKU: ${p.sku}`}
               {!p.isActive && <span className="ml-2 text-gray-400">· Hidden</span>}
@@ -197,7 +204,7 @@ export default function Inventory() {
     {
       key: "stock",
       header: "Stock",
-      render: (p) => (
+      render: (p) => !canWrite ? <span className="font-medium text-gray-900">{formatNumber(p.stock)}</span> : (
         <StockEditor
           key={p.stock}
           product={p}

@@ -7,6 +7,7 @@ import {
   PaymentStatusBadge,
   formatEnum,
 } from "../components/OrderBadges";
+import { useAuth } from "../hooks/useAuth";
 import { getOrderById, updateOrderStatus } from "../services/orderService";
 import { formatDate, formatPrice, getErrorMessage } from "../utils/format";
 
@@ -78,6 +79,7 @@ function StatusForm({ order, onUpdated }) {
 
 export default function OrderDetails() {
   const { id } = useParams();
+  const { can } = useAuth();
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -173,7 +175,7 @@ export default function OrderDetails() {
                   {items.map((item) => (
                     <tr key={item.id}>
                       <td className="px-5 py-3">
-                        {item.productId ? (
+                        {item.productId && can("products:write") ? (
                           <Link
                             to={`/products/${item.productId}/edit`}
                             className="font-medium text-gray-900 hover:text-brand-600"
@@ -228,14 +230,30 @@ export default function OrderDetails() {
 
         {/* Right: status, customer, shipping */}
         <div className="space-y-6">
-          <StatusForm
-            key={order.status}
-            order={order}
-            onUpdated={(updated, message) => {
-              setOrder(updated);
-              setSuccessMessage(message);
-            }}
-          />
+          {can("orders:write") ? (
+            <StatusForm
+              key={order.status}
+              order={order}
+              onUpdated={(updated, message) => {
+                setOrder(updated);
+                setSuccessMessage(message);
+              }}
+            />
+          ) : (
+            <Card title="Status">
+              <div className="space-y-3 text-sm">
+                <div className="flex items-center justify-between">
+                  <span className="font-medium text-gray-700">Order status</span>
+                  <OrderStatusBadge status={order.status} />
+                </div>
+                <div className="flex items-center justify-between">
+                  <span className="font-medium text-gray-700">Payment status</span>
+                  <PaymentStatusBadge status={order.paymentStatus} />
+                </div>
+              </div>
+              <p className="mt-4 text-xs text-gray-400">Your role can view orders but not change them.</p>
+            </Card>
+          )}
 
           <Card title="Customer">
             <div className="flex items-start gap-3 text-sm">

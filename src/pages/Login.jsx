@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import { BarChart3, Eye, EyeOff, Package, ShieldCheck, ShoppingBag } from "lucide-react";
+import { BarChart3, Package, ShieldCheck, ShoppingBag } from "lucide-react";
 import Logo from "../components/Logo";
 import { supabase } from "../config/supabase";
 import { useAuth } from "../hooks/useAuth";
@@ -11,50 +11,63 @@ const features = [
   { icon: BarChart3, text: "See sales and store performance at a glance" },
 ];
 
-const inputClass =
-  "mt-1.5 block w-full rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-900 shadow-sm placeholder:text-gray-400 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 focus:outline-none";
-
-// "password" = account in our own database, "supabase" = Supabase Auth account.
-const methods = [
-  { id: "password", label: "Password" },
-  { id: "supabase", label: "Supabase" },
-];
+function GoogleIcon() {
+  return (
+    <svg viewBox="0 0 24 24" className="h-5 w-5" aria-hidden="true">
+      <path fill="#4285F4" d="M23.5 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.45a5.52 5.52 0 0 1-2.39 3.62v3h3.86c2.26-2.08 3.58-5.15 3.58-8.81Z" />
+      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.07 7.93-2.92l-3.86-3c-1.08.72-2.45 1.15-4.07 1.15-3.13 0-5.78-2.11-6.73-4.95H1.28v3.1A12 12 0 0 0 12 24Z" />
+      <path fill="#FBBC05" d="M5.27 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.37-2.28v-3.1H1.28A12 12 0 0 0 0 12c0 1.94.46 3.77 1.28 5.38l3.99-3.1Z" />
+      <path fill="#EA4335" d="M12 4.77c1.76 0 3.34.6 4.59 1.8l3.43-3.43C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.28 6.62l3.99 3.1C6.22 6.88 8.87 4.77 12 4.77Z" />
+    </svg>
+  );
+}
 
 export default function Login() {
-  const { login, supabaseLogin, isAuthenticated } = useAuth();
+  const { googleLogin, completeGoogleLogin, isAuthenticated } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [method, setMethod] = useState("password");
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(false);
+  // "redirecting" = leaving for Google, "finishing" = back from Google, signing in to the backend.
+  const [status, setStatus] = useState(supabase ? "finishing" : "idle");
+  const finishing = useRef(false);
 
   const from = location.state?.from?.pathname || "/";
 
-  if (isAuthenticated) {
+  // Back from Google: exchange the Supabase session for an admin session.
+  useEffect(() => {
+    if (finishing.current) return; // StrictMode runs effects twice
+    finishing.current = true;
+    completeGoogleLogin()
+      .then((returnTo) => {
+        if (returnTo) navigate(returnTo, { replace: true });
+        else setStatus("idle");
+      })
+      .catch((err) => {
+        setError(err.response?.data?.message || err.message || "Google sign-in failed. Please try again.");
+        setStatus("idle");
+      })
+      .finally(() => {
+        // Drop ?code= / #access_token= / errors from the address bar.
+        if (window.location.search || window.location.hash) window.history.replaceState({}, "", "/login");
+      });
+  }, [completeGoogleLogin, navigate]);
+
+  if (isAuthenticated && status === "idle") {
     return <Navigate to={from} replace />;
   }
 
-  // Runs one sign-in attempt; on success go where the user was heading.
-  const attempt = async (signIn) => {
+  const handleGoogle = async () => {
     setError("");
-    setLoading(true);
+    setStatus("redirecting");
     try {
-      await signIn();
-      navigate(from, { replace: true });
+      await googleLogin(from);
     } catch (err) {
-      setError(err.response?.data?.message || err.message || "Login failed. Please try again.");
-      setLoading(false);
+      setError(err.message || "Couldn't start Google sign-in.");
+      setStatus("idle");
     }
   };
 
-  const handleSubmit = (event) => {
-    event.preventDefault();
-    const signIn = method === "supabase" ? supabaseLogin : login;
-    attempt(() => signIn(email.trim(), password));
-  };
+  const busy = status !== "idle";
 
   return (
     <div className="flex min-h-screen bg-gray-50">
@@ -98,90 +111,33 @@ export default function Login() {
           </div>
 
           <h1 className="text-3xl font-semibold tracking-tight text-gray-900">Welcome back</h1>
-          <p className="mt-2 text-gray-500">Sign in with your admin account to continue.</p>
+          <p className="mt-2 text-gray-500">Sign in with the Google account your admin access was set up for.</p>
 
-          <form
-            onSubmit={handleSubmit}
-            className="mt-8 space-y-4 rounded-xl border border-gray-200 bg-white p-6 shadow-sm"
-          >
-            {supabase && (
-              <div className="grid grid-cols-2 gap-1 rounded-full bg-gray-100 p-1 text-sm font-medium">
-                {methods.map(({ id, label }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      setMethod(id);
-                      setError("");
-                    }}
-                    className={`rounded-full px-3 py-1.5 ${
-                      method === id ? "bg-white text-gray-900 shadow-sm" : "text-gray-500 hover:text-gray-700"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+          <div className="mt-8 space-y-4 rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
+            {supabase ? (
+              <button
+                type="button"
+                onClick={handleGoogle}
+                disabled={busy}
+                className="flex w-full items-center justify-center gap-3 rounded-full border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50 disabled:opacity-60"
+              >
+                {busy ? (
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-600 border-t-transparent" />
+                ) : (
+                  <GoogleIcon />
+                )}
+                {status === "finishing" ? "Signing in…" : status === "redirecting" ? "Redirecting to Google…" : "Continue with Google"}
+              </button>
+            ) : (
+              <p className="rounded-lg bg-amber-50 px-3 py-2 text-center text-sm text-amber-800">
+                Google sign-in isn't configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.
+              </p>
             )}
-
-            <div>
-              <label htmlFor="email" className="text-sm font-medium text-gray-700">
-                Email
-              </label>
-              <input
-                id="email"
-                type="email"
-                autoComplete="email"
-                required
-                autoFocus
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="admin@example.com"
-                className={inputClass}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="password" className="text-sm font-medium text-gray-700">
-                Password
-              </label>
-              <div className="relative">
-                <input
-                  id="password"
-                  type={showPassword ? "text" : "password"}
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className={`${inputClass} pr-10`}
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((v) => !v)}
-                  className="absolute inset-y-0 right-0 mt-1.5 flex items-center px-3 text-gray-400 hover:text-gray-600"
-                  aria-label={showPassword ? "Hide password" : "Show password"}
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
-            </div>
 
             {error && (
               <p className="rounded-lg bg-red-50 px-3 py-2 text-center text-sm text-red-700">{error}</p>
             )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="flex w-full items-center justify-center gap-2 rounded-full bg-brand-600 px-4 py-2.5 text-sm font-medium text-white hover:bg-brand-700 disabled:opacity-60"
-            >
-              {loading && (
-                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-              )}
-              {loading ? "Signing in…" : method === "supabase" ? "Sign in with Supabase" : "Sign in"}
-            </button>
-          </form>
+          </div>
 
           <p className="mt-6 flex items-center justify-center gap-1.5 text-xs text-gray-400">
             <ShieldCheck className="h-4 w-4" />

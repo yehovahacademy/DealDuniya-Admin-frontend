@@ -1,14 +1,19 @@
-import { createContext, useCallback, useState } from "react";
+import { createContext, useCallback, useEffect, useState } from "react";
 import { supabase } from "../config/supabase";
-import { loginWithPassword, loginWithSupabase } from "../services/authService";
+import { isAdminRole } from "../config/permissions";
+import { getMe, loginWithGoogle } from "../services/authService";
 import { TOKEN_KEY, USER_KEY } from "../services/api";
 
 export const AuthContext = createContext(null);
 
-// Two ways in, all ending with our backend's JWT kept in localStorage:
-//  - "password": email + password checked by our backend.
-//  - "supabase": Supabase email + password -> Supabase access token -> our backend.
-// The user object is for the UI only. The backend verifies the real token on every request.
+// Sign-in: Google through Supabase Auth (redirect) -> Supabase access token ->
+// POST /admin/auth/google -> our backend's admin JWT, kept in localStorage.
+// The Supabase session is only needed for that exchange, so it is dropped afterwards.
+// The user object (role + permissions) is for the UI only: the backend checks
+// the token and the admin's current role on every request.
+
+// Where to go after the Google redirect brings the admin back to /login.
+const RETURN_TO_KEY = "adminLoginReturnTo";
 
 // Reads the `exp` claim from the JWT so expired sessions aren't restored.
 function isTokenValid(token) {
@@ -42,44 +47,93 @@ function loadSession() {
   return { token: null, user: null };
 }
 
+// Supabase reports OAuth failures (e.g. the admin cancelled) in the redirect URL.
+function readOAuthError() {
+  const params = new URLSearchParams(window.location.search);
+  const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
+  return params.get("error_description") || hash.get("error_description") || "";
+}
+
 export function AuthProvider({ children }) {
   const [session, setSession] = useState(loadSession);
 
-  const startSession = (data, provider) => {
-    const user = { ...data.user, provider };
-    localStorage.setItem(TOKEN_KEY, data.token);
+  const saveUser = useCallback((token, user) => {
+    localStorage.setItem(TOKEN_KEY, token);
     localStorage.setItem(USER_KEY, JSON.stringify(user));
-    setSession({ token: data.token, user });
-    return user;
-  };
-
-  const login = async (email, password) => startSession(await loginWithPassword(email, password), "password");
-
-  const supabaseLogin = async (email, password) => {
-    if (!supabase) throw new Error("Supabase sign-in isn't configured.");
-    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) throw new Error(error.message);
-    try {
-      return startSession(await loginWithSupabase(data.session.access_token), "supabase");
-    } catch (err) {
-      // The backend refused this account (e.g. not an admin): don't leave a Supabase session behind.
-      await supabase.auth.signOut();
-      throw err;
-    }
-  };
+    setSession({ token, user });
+  }, []);
 
   const logout = useCallback(() => {
-    if (session.user?.provider === "supabase") supabase?.auth.signOut();
+    supabase?.auth.signOut({ scope: "local" });
     clearSession();
     setSession({ token: null, user: null });
-  }, [session.user?.provider]);
+  }, []);
+
+  // Refresh role and permissions from the backend, so a SUPER_ADMIN's changes
+  // (or removal) apply without the admin signing in again.
+  const token = session.token;
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    getMe()
+      .then((user) => {
+        if (!cancelled && user) saveUser(token, user);
+      })
+      .catch((err) => {
+        // 401 is handled by the api interceptor; 403 means admin access was removed.
+        if (!cancelled && err.response?.status === 403) logout();
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, saveUser, logout]);
+
+  // Step 1: send the admin to Google. The page leaves; it comes back to /login.
+  const googleLogin = async (returnTo = "/") => {
+    if (!supabase) throw new Error("Google sign-in isn't configured.");
+    sessionStorage.setItem(RETURN_TO_KEY, returnTo);
+    const { error } = await supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: { redirectTo: `${window.location.origin}/login` },
+    });
+    if (error) throw new Error(error.message);
+  };
+
+  // Step 2, on /login after the redirect: exchange the Supabase session for our JWT.
+  // Resolves to the path to go to, or null when there is no Google sign-in to finish.
+  const completeGoogleLogin = useCallback(async () => {
+    if (!supabase) return null;
+
+    const oauthError = readOAuthError();
+    if (oauthError) throw new Error(oauthError);
+
+    const { data, error } = await supabase.auth.getSession();
+    if (error) throw new Error(error.message);
+    if (!data.session) return null;
+
+    try {
+      const result = await loginWithGoogle(data.session.access_token);
+      saveUser(result.token, result.user);
+      const returnTo = sessionStorage.getItem(RETURN_TO_KEY) || "/";
+      sessionStorage.removeItem(RETURN_TO_KEY);
+      return returnTo;
+    } finally {
+      // Success or not (e.g. not an admin), don't leave a Supabase session behind.
+      await supabase.auth.signOut({ scope: "local" });
+    }
+  }, [saveUser]);
+
+  const user = session.user;
+  const permissions = user?.permissions ?? [];
+  const can = useCallback((permission) => permissions.includes(permission), [permissions]);
 
   const value = {
-    user: session.user,
-    token: session.token,
-    isAuthenticated: Boolean(session.token) && session.user?.role === "ADMIN",
-    login,
-    supabaseLogin,
+    user,
+    token,
+    isAuthenticated: Boolean(token) && isAdminRole(user?.role),
+    can,
+    googleLogin,
+    completeGoogleLogin,
     logout,
   };
 

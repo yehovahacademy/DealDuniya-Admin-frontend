@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, CheckCircle2, FolderTree, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import DataTable from "../components/DataTable";
+import { useAuth } from "../hooks/useAuth";
 import {
   createCategory,
   deleteCategory,
@@ -175,6 +176,8 @@ function DeleteCategoryDialog({ category, onClose, onDeleted }) {
 }
 
 export default function Categories() {
+  const { can } = useAuth();
+  const canWrite = can("categories:write");
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -241,7 +244,7 @@ export default function Categories() {
       header: "Products",
       render: (c) => (c._count?.products != null ? c._count.products : "—"),
     },
-    {
+    canWrite && {
       key: "actions",
       header: <span className="sr-only">Actions</span>,
       className: "text-right",
@@ -266,7 +269,7 @@ export default function Categories() {
         </div>
       ),
     },
-  ];
+  ].filter(Boolean);
 
   return (
     <div>
@@ -275,6 +278,7 @@ export default function Categories() {
           <h1 className="text-2xl font-semibold text-gray-900">Categories</h1>
           <p className="mt-1 text-sm text-gray-500">Organise products into categories.</p>
         </div>
+        {canWrite && (
         <button
           onClick={() => setDialog({ type: "form", category: null })}
           className="inline-flex items-center justify-center gap-2 rounded-full bg-brand-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-brand-700"
@@ -282,6 +286,7 @@ export default function Categories() {
           <Plus className="h-4 w-4" />
           Add category
         </button>
+        )}
       </div>
 
       {successMessage && (

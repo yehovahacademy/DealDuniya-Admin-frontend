@@ -1,16 +1,16 @@
 import api from "./api";
 
-// Each sign-in method ends the same way: the backend checks the credential,
-// then returns its own admin JWT as { success, token, user }.
-
-// Email + password stored in our own database.
-export const loginWithPassword = async (email, password) => {
-  const { data } = await api.post("/admin/auth/login", { email, password });
+// Admins sign in with Google through Supabase Auth. The Supabase session's
+// access token is exchanged here for our backend's admin JWT.
+// POST /api/admin/auth/google { accessToken } → { success, token, user: { id, name, email, role, permissions } }
+export const loginWithGoogle = async (accessToken) => {
+  const { data } = await api.post("/admin/auth/google", { accessToken });
   return data;
 };
 
-// Supabase session access token (session.access_token from supabase-js).
-export const loginWithSupabase = async (accessToken) => {
-  const { data } = await api.post("/admin/auth/supabase", { accessToken });
-  return data;
+// GET /api/admin/auth/me → { success, user: { id, name, email, avatarUrl, role, permissions } }
+// Read from the database, so role changes show up without signing in again.
+export const getMe = async () => {
+  const { data } = await api.get("/admin/auth/me");
+  return data.user;
 };

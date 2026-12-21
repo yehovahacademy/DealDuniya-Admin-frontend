@@ -61,11 +61,13 @@ function TopProducts({ rows, loading }) {
 }
 
 export default function Dashboard() {
-  const { user } = useAuth();
+  const { user, can } = useAuth();
+  // Order analytics need orders:read (not given to product managers).
+  const canSeeOrders = can("orders:read");
   const firstName = user?.name?.split(" ")[0];
   const [stats, setStats] = useState(null);
   const [orders, setOrders] = useState([]);
-  const [ordersLoading, setOrdersLoading] = useState(true);
+  const [ordersLoading, setOrdersLoading] = useState(canSeeOrders);
   const [error, setError] = useState("");
   const [range, setRange] = useState("30d");
 
@@ -73,11 +75,12 @@ export default function Dashboard() {
     getDashboardStats()
       .then(setStats)
       .catch((err) => setError(getErrorMessage(err, "Couldn't load dashboard stats.")));
+    if (!canSeeOrders) return;
     getOrders()
       .then(setOrders)
       .catch((err) => setError(getErrorMessage(err, "Couldn't load order analytics.")))
       .finally(() => setOrdersLoading(false));
-  }, []);
+  }, [canSeeOrders]);
 
   const { buckets, totals } = useMemo(() => buildSeries(orders, range), [orders, range]);
   const best = useMemo(() => topProducts(orders, range), [orders, range]);
@@ -118,6 +121,8 @@ export default function Dashboard() {
         ))}
       </div>
 
+      {canSeeOrders && (
+      <>
       <div className="mt-10 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <h2 className="text-lg font-semibold text-gray-900">Analytics</h2>
         <RangePicker value={range} onChange={setRange} />
@@ -154,6 +159,8 @@ export default function Dashboard() {
       <div className="mt-4 grid gap-4 xl:grid-cols-2">
         <TopProducts rows={best} loading={ordersLoading} />
       </div>
+      </>
+      )}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { AlertTriangle, CheckCircle2, Download, Eye, EyeOff, Pencil, Plus, Search, X } from "lucide-react";
 import DataTable from "../components/DataTable";
+import { useAuth } from "../hooks/useAuth";
 import { deactivateProduct, getProducts, publishProduct } from "../services/productService";
 import { formatNumber, formatPrice, getErrorMessage } from "../utils/format";
 
@@ -35,7 +36,7 @@ function StatusBadge({ active }) {
   );
 }
 
-const getColumns = (onDelete, onPublish, publishingId) => [
+const getColumns = (onDelete, onPublish, publishingId, canWrite) => [
   {
     key: "name",
     header: "Product",
@@ -59,7 +60,7 @@ const getColumns = (onDelete, onPublish, publishingId) => [
   { key: "price", header: "Price", render: (p) => formatPrice(p.price) },
   { key: "stock", header: "Stock", render: (p) => <StockBadge stock={p.stock} /> },
   { key: "isActive", header: "Status", render: (p) => <StatusBadge active={p.isActive} /> },
-  {
+  canWrite && {
     key: "actions",
     header: <span className="sr-only">Actions</span>,
     className: "text-right",
@@ -100,7 +101,7 @@ const getColumns = (onDelete, onPublish, publishingId) => [
       </div>
     ),
   },
-];
+].filter(Boolean);
 
 function ConfirmDeleteDialog({ product, deleting, error, onCancel, onConfirm }) {
   if (!product) return null;
@@ -152,6 +153,8 @@ function ConfirmDeleteDialog({ product, deleting, error, onCancel, onConfirm }) 
 
 export default function Products() {
   const location = useLocation();
+  const { can } = useAuth();
+  const canWrite = can("products:write");
   const [searchParams, setSearchParams] = useSearchParams();
   const status = searchParams.get("status") ?? "all";
   const [publishingId, setPublishingId] = useState(null);
@@ -203,7 +206,7 @@ export default function Products() {
     }
   };
 
-  const columns = useMemo(() => getColumns(openDelete, handlePublish, publishingId), [publishingId]);
+  const columns = useMemo(() => getColumns(openDelete, handlePublish, publishingId, canWrite), [publishingId, canWrite]);
 
   const setStatus = (value) => {
     const next = new URLSearchParams(searchParams);
@@ -242,6 +245,7 @@ export default function Products() {
           <p className="mt-1 text-sm text-gray-500">Manage your product catalogue.</p>
         </div>
         <div className="flex gap-3">
+          {can("products:import") && (
           <Link
             to="/products/import"
             className="inline-flex items-center justify-center gap-2 rounded-full border border-gray-300 bg-white px-4 py-2.5 text-sm font-medium text-gray-700 shadow-sm hover:bg-gray-50"
@@ -249,6 +253,8 @@ export default function Products() {
             <Download className="h-4 w-4" />
             Import
           </Link>
+          )}
+          {canWrite && (
           <Link
             to="/products/new"
             className="inline-flex items-center justify-center gap-2 rounded-full bg-brand-600 px-4 py-2.5 text-sm font-medium text-white shadow-sm hover:bg-brand-700"
@@ -256,6 +262,7 @@ export default function Products() {
             <Plus className="h-4 w-4" />
             Add product
           </Link>
+          )}
         </div>
       </div>
 

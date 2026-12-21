@@ -1,26 +1,31 @@
 import { NavLink } from "react-router-dom";
 import Logo from "./Logo";
+import { useAuth } from "../hooks/useAuth";
 import {
   Boxes,
   FolderTree,
   LayoutDashboard,
   Package,
+  ShieldCheck,
   ShoppingCart,
   Users,
   X,
 } from "lucide-react";
 
 const navItems = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true, permission: "dashboard:read" },
   // Products also stays highlighted on /products/new, /:id/edit and /import.
-  { to: "/products", label: "Products", icon: Package },
-  { to: "/categories", label: "Categories", icon: FolderTree },
-  { to: "/orders", label: "Orders", icon: ShoppingCart },
-  { to: "/customers", label: "Customers", icon: Users },
-  { to: "/inventory", label: "Inventory", icon: Boxes },
+  { to: "/products", label: "Products", icon: Package, permission: "products:read" },
+  { to: "/categories", label: "Categories", icon: FolderTree, permission: "categories:read" },
+  { to: "/orders", label: "Orders", icon: ShoppingCart, permission: "orders:read" },
+  { to: "/customers", label: "Customers", icon: Users, permission: "customers:read" },
+  { to: "/inventory", label: "Inventory", icon: Boxes, permission: "products:read" },
+  { to: "/admins", label: "Admins", icon: ShieldCheck, permission: "admins:manage" },
 ];
 
 export default function Sidebar({ open, onClose }) {
+  const { can } = useAuth();
+
   return (
     <>
       {/* Backdrop on mobile */}
@@ -44,7 +49,7 @@ export default function Sidebar({ open, onClose }) {
         </div>
 
         <nav className="flex-1 space-y-1 px-3 py-4">
-          {navItems.map(({ to, label, icon: Icon, end }) => (
+          {navItems.filter((item) => can(item.permission)).map(({ to, label, icon: Icon, end }) => (
             <NavLink
               key={to}
               to={to}

@@ -1,6 +1,7 @@
 import { LogOut, Menu } from "lucide-react";
 import { useAuth } from "../hooks/useAuth";
 import Logo from "./Logo";
+import { roleLabel } from "../config/permissions";
 
 function getInitials(name = "") {
   return name
@@ -30,7 +31,10 @@ export default function AdminHeader({ onMenuClick }) {
       <div className="ml-auto flex items-center gap-3">
         <div className="hidden text-right sm:block">
           <p className="text-sm font-medium text-gray-900">{user?.name || "Admin"}</p>
-          <p className="text-xs text-gray-500">{user?.email}</p>
+          <p className="text-xs text-gray-500">
+            {user?.email}
+            {user?.role && <span className="ml-1.5 rounded-full bg-gray-100 px-2 py-0.5 font-medium text-gray-600">{roleLabel(user.role)}</span>}
+          </p>
         </div>
         <div className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700">
           {getInitials(user?.name || user?.email) || "A"}

@@ -1,6 +1,6 @@
 import api from "./api";
 
-// Backend: src/routes/adminOrderRoutes.js (protect + ADMIN on all routes)
+// Backend: src/routes/adminOrderRoutes.js (orders:read to view, orders:write to change status)
 //
 // GET /api/admin/orders → { success, data: Order[] }
 //   Order: { id, orderNumber, status, paymentStatus, paymentMethod, totalAmount, createdAt,
